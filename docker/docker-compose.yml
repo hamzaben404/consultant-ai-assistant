@@ -1,0 +1,60 @@
+services:
+  # PostgreSQL for metadata & operational data
+  postgres:
+    image: postgres:15-alpine
+    container_name: consultant_postgres
+    environment:
+      POSTGRES_DB: consultant_ai
+      POSTGRES_USER: consultant
+      POSTGRES_PASSWORD: consultant_secure_password  # Change in production!
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U consultant"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - consultant_network
+
+  # ChromaDB for vector embeddings (RAG)
+  chromadb:
+    image: ghcr.io/chroma-core/chroma:latest
+    container_name: consultant_chromadb
+    environment:
+      CHROMA_DB_IMPL: "duckdb+parquet"
+      PERSIST_DIRECTORY: "/chroma/data"
+    ports:
+      - "8000:8000"
+    volumes:
+      - chromadb_data:/chroma/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v2/heartbeat"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - consultant_network
+
+  # MLflow tracking server (optional, but professional)
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:latest
+    container_name: consultant_mlflow
+    command: mlflow server --host 0.0.0.0 --port 5000 --backend-store-uri postgresql://consultant:consultant_secure_password@postgres:5432/consultant_ai
+    ports:
+      - "5001:5000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - consultant_network
+
+volumes:
+  postgres_data:
+  chromadb_data:
+
+networks:
+  consultant_network:
+    driver: bridge
